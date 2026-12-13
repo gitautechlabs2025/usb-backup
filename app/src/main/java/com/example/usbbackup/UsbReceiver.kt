@@ -9,14 +9,14 @@ import android.widget.Toast
 class UsbReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
-        Log.d("USB_DEBUG", "Action received: $action")
+        Log.d("USB_DEBUG", "Receiver fired! Action: $action")
 
+        // Android 14+ sometimes uses this specific action for USB storage
         if (action == "android.hardware.usb.action.USB_DEVICE_ATTACHED" || 
             action == Intent.ACTION_MEDIA_MOUNTED) {
             
-            Toast.makeText(context, "USB Drive Connected! Ready to backup.", Toast.LENGTH_LONG).show()
-            
-            // TODO: In the next step, we will start the background service here
+            Log.d("USB_DEBUG", "USB Drive Detected successfully!")
+            Toast.makeText(context, "USB Drive Connected!", Toast.LENGTH_LONG).show()
         }
     }
 }
