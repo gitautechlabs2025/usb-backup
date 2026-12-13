@@ -1,11 +1,14 @@
 package com.example.usbbackup
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,10 +38,25 @@ val RedAccent = Color(0xFFFF5252)
 val TextGray = Color(0xFFB0B0B0)
 
 class MainActivity : ComponentActivity() {
+    
+    // This launcher opens the Android File Picker
+    private val requestUsbPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            // We got permission! Save it permanently.
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            UsbState.isUsbConnected.value = true
+            UsbState.addLog("SUCCESS: USB Access Granted!")
+            UsbState.addLog("URI: $uri")
+        } else {
+            UsbState.addLog("ERROR: USB Access Denied.")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Ask for Notification Permission (Required for Android 13+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
@@ -47,7 +65,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme {
-                DashboardScreen()
+                DashboardScreen(
+                    onRequestUsbPermission = {
+                        // Launch the file picker to select the USB root
+                        requestUsbPermissionLauncher.launch(null)
+                    }
+                )
             }
         }
     }
@@ -55,8 +78,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DashboardScreen() {
-    // Listen to our State Manager
+fun DashboardScreen(onRequestUsbPermission: () -> Unit) {
     val isUsbConnected by UsbState.isUsbConnected.collectAsState()
     val logs by UsbState.consoleLogs.collectAsState()
 
@@ -71,55 +93,22 @@ fun DashboardScreen() {
                 .padding(16.dp)
         ) {
             // Header
-            Text(
-                text = "Auto Backup",
-                color = Color.White,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-            Text(
-                text = "USB OTG Backup",
-                color = TextGray,
-                fontSize = 14.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
+            Text("Auto Backup", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text("USB OTG Backup", color = TextGray, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Storage Card (Reactive based on USB state)
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
-            ) {
+            // Storage Card
+            Card(colors = CardDefaults.cardColors(containerColor = SurfaceColor), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                if (isUsbConnected) Icons.Default.Usb else Icons.Default.PhoneAndroid, 
-                                contentDescription = null, 
-                                tint = if (isUsbConnected) GreenAccent else TextGray
-                            )
+                            Icon(if (isUsbConnected) Icons.Default.Usb else Icons.Default.PhoneAndroid, contentDescription = null, tint = if (isUsbConnected) GreenAccent else TextGray)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                if (isUsbConnected) "USB Drive Storage" else "Internal Storage", 
-                                color = Color.White
-                            )
+                            Text(if (isUsbConnected) "USB Drive Storage" else "Internal Storage", color = Color.White)
                         }
-                        // Show percentage only if USB is connected
                         if (isUsbConnected) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(80.dp)
-                                    .clip(CircleShape)
-                                    .background(DarkBackground)
-                            ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(80.dp).clip(CircleShape).background(DarkBackground)) {
                                 Text("63%", color = GreenAccent, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                             }
                         } else {
@@ -127,56 +116,28 @@ fun DashboardScreen() {
                         }
                     }
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        if (isUsbConnected) "Available: 47GB free of 128GB" else "Internal: 64GB", 
-                        color = TextGray, fontSize = 12.sp
-                    )
+                    Text(if (isUsbConnected) "Available: 47GB free of 128GB" else "Internal: 64GB", color = TextGray, fontSize = 12.sp)
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Connection Status Card
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+            // Connection Status
+            Card(colors = CardDefaults.cardColors(containerColor = SurfaceColor), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                Row(modifier = Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            if (isUsbConnected) Icons.Default.CheckCircle else Icons.Default.Info, 
-                            contentDescription = null, 
-                            tint = if (isUsbConnected) GreenAccent else RedAccent
-                        )
+                        Icon(if (isUsbConnected) Icons.Default.CheckCircle else Icons.Default.Info, contentDescription = null, tint = if (isUsbConnected) GreenAccent else RedAccent)
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
-                            Text(
-                                if (isUsbConnected) "USB Connected via OTG" else "No USB Detected", 
-                                color = Color.White, fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                if (isUsbConnected) "Connected • Ready to backup" else "Please insert an OTG drive", 
-                                color = if (isUsbConnected) GreenAccent else TextGray, fontSize = 12.sp
-                            )
+                            Text(if (isUsbConnected) "USB Connected via OTG" else "No USB Detected", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(if (isUsbConnected) "Connected • Ready to backup" else "Please insert an OTG drive", color = if (isUsbConnected) GreenAccent else TextGray, fontSize = 12.sp)
                         }
                     }
-                    Switch(
-                        checked = isUsbConnected,
-                        onCheckedChange = { /* Auto backup toggle logic later */ },
-                        enabled = isUsbConnected,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = GreenAccent)
-                    )
+                    Switch(checked = isUsbConnected, onCheckedChange = { }, enabled = isUsbConnected, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = GreenAccent))
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-
-            // Backup Categories
             Text("Backup Categories", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -184,9 +145,7 @@ fun DashboardScreen() {
                 CategoryCard(title = "Photos", files = "1,243 files", size = "12.4 GB", icon = Icons.Default.Image, modifier = Modifier.weight(1f))
                 CategoryCard(title = "Videos", files = "87 files", size = "28.9 GB", icon = Icons.Default.Videocam, modifier = Modifier.weight(1f))
             }
-            
             Spacer(modifier = Modifier.height(12.dp))
-            
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CategoryCard(title = "Documents", files = "512 files", size = "4.2 GB", icon = Icons.Default.Description, modifier = Modifier.weight(1f))
                 CategoryCard(title = "Music", files = "1,056 files", size = "6.8 GB", icon = Icons.Default.MusicNote, modifier = Modifier.weight(1f))
@@ -195,55 +154,34 @@ fun DashboardScreen() {
             Spacer(modifier = Modifier.height(16.dp))
 
             // SIMULATOR CONSOLE
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.Black),
-                modifier = Modifier.fillMaxWidth().height(140.dp),
-                shape = RoundedCornerShape(8.dp)
-            ) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.Black), modifier = Modifier.fillMaxWidth().height(160.dp), shape = RoundedCornerShape(8.dp)) {
                 Column(modifier = Modifier.padding(8.dp)) {
                     Text("SIMULATOR CONSOLE", color = GreenAccent, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                     Spacer(modifier = Modifier.height(4.dp))
                     LazyColumn(modifier = Modifier.weight(1f)) {
                         items(logs) { log ->
-                            Text(
-                                text = "> $log",
-                                color = Color.Green,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
+                            Text(text = "> $log", color = Color.Green, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                         }
                     }
                     
-                    // MANUAL TOGGLE BUTTON
+                    // NEW BUTTON: Ask for USB Access
                     Button(
-                        onClick = { 
-                            UsbState.isUsbConnected.value = !UsbState.isUsbConnected.value 
-                            UsbState.addLog("MANUAL TOGGLE: USB State is now ${UsbState.isUsbConnected.value}")
-                        },
+                        onClick = { onRequestUsbPermission() },
                         modifier = Modifier.fillMaxWidth().height(32.dp),
                         contentPadding = PaddingValues(0.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray)
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
                     ) {
-                        Text("Simulate USB Plug/Unplug", fontSize = 10.sp, color = Color.White)
+                        Text("Scan & Grant USB Access", fontSize = 11.sp, color = Color.White)
                     }
                 }
             }
             
             Spacer(modifier = Modifier.weight(1f))
 
-            // Backup Now Button
             Button(
-                onClick = { 
-                    if (isUsbConnected) {
-                        UsbState.addLog("Starting backup process...")
-                    } else {
-                        UsbState.addLog("ERROR: No USB connected!")
-                    }
-                },
+                onClick = { if (isUsbConnected) UsbState.addLog("Starting backup...") else UsbState.addLog("ERROR: No USB connected!") },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isUsbConnected) GreenAccent else TextGray
-                ),
+                colors = ButtonDefaults.buttonColors(containerColor = if (isUsbConnected) GreenAccent else TextGray),
                 shape = RoundedCornerShape(28.dp),
                 enabled = isUsbConnected
             ) {
@@ -258,19 +196,9 @@ fun DashboardScreen() {
 
 @Composable
 fun CategoryCard(title: String, files: String, size: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp)
-    ) {
+    Card(colors = CardDefaults.cardColors(containerColor = SurfaceColor), modifier = modifier, shape = RoundedCornerShape(16.dp)) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(GreenAccent.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
-            ) {
+            Box(modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(GreenAccent.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = GreenAccent, modifier = Modifier.size(18.dp))
             }
             Spacer(modifier = Modifier.height(8.dp))
