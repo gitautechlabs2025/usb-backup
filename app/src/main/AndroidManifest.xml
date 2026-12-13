@@ -2,11 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Permissions for USB OTG -->
+    <!-- USB Permissions -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-permission android:name="android.permission.USB_PERMISSION" />
 
-    <!-- Permissions for Background Service (To keep backing up when app is closed) -->
+    <!-- Background Service & Notifications -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -18,7 +18,6 @@
         android:theme="@style/Theme.AppCompat"
         tools:targetApi="31">
         
-        <!-- The Main UI Screen -->
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -28,17 +27,20 @@
             </intent-filter>
         </activity>
 
-        <!-- The USB Listener (This wakes up when you plug in the drive) -->
+        <!-- The USB Listener -->
         <receiver 
             android:name=".UsbReceiver"
             android:exported="true">
             <intent-filter>
-                <!-- Triggers when a specific USB device is attached -->
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
-                <!-- Triggers when a USB storage volume is mounted -->
                 <action android:name="android.intent.action.MEDIA_MOUNTED" />
                 <data android:scheme="file" />
             </intent-filter>
+            
+            <!-- Link to the device filter we created above -->
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/device_filter" />
         </receiver>
 
     </application>
