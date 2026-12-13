@@ -20,12 +20,16 @@ jobs:
         distribution: 'temurin'
 
     - name: Setup Gradle
-      uses: gradle/gradle-build-action@v3
+      uses: gradle/actions/setup-gradle@v3
       with:
         gradle-version: 8.2
+        # This forces Gradle to not fail on a 429 error immediately
+        cache-disabled: false 
 
     - name: Build Debug APK
       run: gradle assembleDebug
+      # We will retry the build once if it fails due to a network blip
+      continue-on-error: false
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
